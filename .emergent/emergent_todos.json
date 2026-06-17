@@ -1,0 +1,26 @@
+[
+  {
+    "content": "Phase 1: POC - port game + verify core flows + live AI portrait generation",
+    "status": "completed"
+  },
+  {
+    "content": "Phase 2: Attire visual system - per-variant AI portraits, portrait for ALL wrestlers + custom, card displays variant art, Shop previews, generation status UI",
+    "status": "in_progress"
+  },
+  {
+    "content": "Phase 2: End-to-End testing via testing_agent_v3 (portraits + attire + existing flows)",
+    "status": "pending"
+  },
+  {
+    "content": "Phase 3: Deeper gameplay backend - injuries, contracts+morale, factions/stables, weekly objectives, draft (with save backfill)",
+    "status": "pending"
+  },
+  {
+    "content": "Phase 4: Deeper gameplay frontend - injury indicators, contracts view, morale, factions page, objectives panel, draft flow",
+    "status": "pending"
+  },
+  {
+    "content": "Phase 3+4: End-to-End testing via testing_agent_v3",
+    "status": "pending"
+  }
+]
