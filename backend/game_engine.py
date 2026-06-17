@@ -1,8 +1,10 @@
 """Bookerverse simulation engine: matches, promos, chemistry, feuds, billing, payouts."""
 import re
 import random
+from collections import Counter
 
-from game_data import CHEMISTRY, TAG_TEAMS
+from game_data import (CHEMISTRY, TAG_TEAMS, INJURY_RISK, INJURY_TABLE,
+                       OBJECTIVE_POOL)
 
 PPV_INTERVAL = 4          # every 4th week is a PPV
 MATCHES_REQUIRED_UNLOCK = 6  # harder: must book a wrestler 6 times to invest in their stock
@@ -27,6 +29,33 @@ def _w(state, wid):
 
 def belt_by_id(state, bid):
     return next((b for b in state.get("belts", []) if b["id"] == bid), None)
+
+
+def faction_of(state, wid):
+    for f in state.get("factions", []):
+        if wid in f.get("member_ids", []):
+            return f
+    return None
+
+
+def _morale_factor(ws):
+    """Average morale of a side -> small score swing (neutral at 60)."""
+    if not ws:
+        return 0.0
+    avg_m = sum(w.get("morale", 60) for w in ws) / len(ws)
+    return (avg_m - 60) / 10.0 * 1.6
+
+
+def _faction_synergy(state, ws):
+    """If a side has 2+ members of the same faction, they fight as one."""
+    fids = [f["id"] for f in (faction_of(state, w["id"]) for w in ws) if f]
+    if not fids:
+        return 0.0, None
+    fid, count = Counter(fids).most_common(1)[0]
+    if count >= 2:
+        fac = next((f for f in state.get("factions", []) if f["id"] == fid), None)
+        return 3.2, (fac["name"] if fac else "Stable")
+    return 0.0, None
 
 
 def effective_stats(w: dict):

@@ -201,3 +201,61 @@ BUYABLE_BELTS = [
 ]
 
 BELT_TYPE_COST = {"singles": 20000, "tag": 35000}
+
+# =====================================================================
+#  DEEPER GAMEPLAY TUNING  (injuries, contracts, morale, objectives, draft)
+# =====================================================================
+
+# Per-stipulation chance (per wrestler, per match) of picking up an injury.
+INJURY_RISK = {
+    "Singles": 0.030, "Tag Team": 0.035, "Triple Threat": 0.050,
+    "Steel Cage": 0.090, "Title Match": 0.045,
+}
+# (severity, label, min_weeks, max_weeks, weight)
+INJURY_TABLE = [
+    ("minor", "Tweaked knee",   2, 3, 46),
+    ("minor", "Bruised ribs",   2, 4, 30),
+    ("major", "Torn muscle",    4, 7, 16),
+    ("major", "Concussion",     5, 9, 8),
+]
+
+# Contracts
+CONTRACT_MIN_WEEKS = 18
+CONTRACT_MAX_WEEKS = 44
+RENEW_WEEKS = 26            # how many weeks a renewal adds
+
+# Draft (prospect class)
+DRAFT_INTERVAL = 12        # a fresh draft class appears every N weeks
+DRAFT_CLASS_SIZE = 4
+
+PROSPECT_FIRST = ["Axel", "Vince", "Dex", "Kaiser", "Riot", "Cyrus", "Bronco", "Zane",
+                  "Maddox", "Rook", "Titus", "Lance", "Jagger", "Nyx", "Vega", "Cobra",
+                  "Dash", "Hex", "Onyx", "Blaze", "Crux", "Rye", "Talon", "Vox"]
+PROSPECT_LAST = ["Stone", "Vain", "Cross", "Knight", "Steele", "Vex", "Reign", "Blaze",
+                 "Frost", "Savage", "Drake", "Wilde", "Thorn", "Volt", "Quake", "Ryker",
+                 "Mane", "Slate", "Fury", "Holt", "Vance", "Kane", "Royce", "Storm"]
+PROSPECT_ARCHETYPES = ["Rookie Phenom", "Indie Darling", "Hometown Hero", "Masked Marvel",
+                       "Brawling Bruiser", "Technical Wizard", "High-Risk Daredevil",
+                       "Powerhouse Prospect", "Charismatic Upstart"]
+PROSPECT_COLORS = ["#7C3AED", "#DC2626", "#0EA5E9", "#16A34A", "#FBBF24", "#0A0A0A",
+                   "#BE185D", "#B45309", "#1E3A8A", "#15803D", "#0EA5E9", "#92400E"]
+
+# Faction perks (chosen at creation). Each gives a small in-ring edge.
+FACTION_PERKS = {
+    "stable_power":  {"label": "Strength in Numbers", "desc": "+ score when 2+ members team up."},
+    "mic_masters":   {"label": "Mic Masters",          "desc": "+ promo impact for members."},
+    "iron_men":      {"label": "Iron Men",             "desc": "Members get injured less often."},
+}
+FACTION_COLORS = ["#7C3AED", "#DC2626", "#0EA5E9", "#16A34A", "#FBBF24", "#BE185D", "#B45309", "#1E3A8A"]
+
+# Weekly objective templates: (key, desc, reward_cash, reward_fans)
+OBJECTIVE_POOL = [
+    ("book_3_matches",    "Book at least 3 matches on the card",       2000, 60),
+    ("four_star_main",    "Earn 4\u2605+ in the Main Event",            3500, 120),
+    ("title_defense",     "Put a championship on the line",             3000, 90),
+    ("cut_promo",         "Feature at least one promo segment",         1500, 50),
+    ("faction_match",     "Book a match featuring a faction member",    2000, 70),
+    ("clean_sweep_4star", "Land two 4\u2605+ matches in one night",      4000, 140),
+    ("steel_cage",        "Book a Steel Cage match",                    2500, 80),
+    ("underdog",          "Have your opener score 4\u2605+",             2500, 75),
+]
