@@ -61,7 +61,7 @@ export default function Shop() {
     const r = await createCustom(cw);
     setCreating(false);
     if (r.ok) {
-      toast.success(`${cw.name} designed! Portrait is being drawn — sign them below.`);
+      toast.success(`${cw.name} designed! AI is drawing their portrait now — it appears automatically in a few seconds.`);
       setCw({ name: "", archetype: "", style: "All-Rounder", color: "#7C3AED" });
     } else toast.error(r.error);
   };
@@ -181,10 +181,8 @@ export default function Shop() {
                 {creations.map((w) => (
                   <div key={w.id} className="bv-panel-sm p-2 flex items-center gap-3" data-testid={`creation-${w.id}`}>
                     <div className="w-11 h-11 border-[3px] border-black overflow-hidden relative flex items-center justify-center font-display text-lg text-white" style={{ background: w.color, textShadow: "1px 1px 0 #000" }}>
-                      <img src={`${BACKEND}/api/portraits/img/${w.slug}.png`} alt={w.name}
-                        onError={(e) => { e.currentTarget.style.display = "none"; }}
-                        className="absolute inset-0 w-full h-full object-cover" />
-                      <span className="relative">{initials(w.name)}</span>
+                      <span className="absolute">{initials(w.name)}</span>
+                      <Portrait slug={w.slug} variantIdx={w.active_variant} alt={w.name} className="absolute inset-0 w-full h-full object-cover" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="font-display text-lg leading-none truncate">{w.name.toUpperCase()}</div>
@@ -224,8 +222,8 @@ export default function Shop() {
               return (
                 <div key={w.id} className="bv-panel-sm p-3 flex items-center gap-3" data-testid={`market-${w.id}`}>
                   <div className="w-12 h-12 border-[3px] border-black overflow-hidden relative flex items-center justify-center font-display text-lg text-white shrink-0" style={{ background: w.color, textShadow: "1px 1px 0 #000" }}>
-                    <img src={`${BACKEND}/api/portraits/img/${w.slug}.png`} alt={w.name} onError={(e) => { e.currentTarget.style.display = "none"; }} className="absolute inset-0 w-full h-full object-cover" />
-                    <span className="relative">{initials(w.name)}</span>
+                    <span className="absolute">{initials(w.name)}</span>
+                    <Portrait slug={w.slug} variantIdx={-1} alt={w.name} className="absolute inset-0 w-full h-full object-cover" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="font-display text-lg leading-none truncate">{w.name.toUpperCase()}</div>
@@ -424,12 +422,10 @@ function BagReveal({ pull, shardsRequired, onClose }) {
           {headline}
         </div>
         <div className="w-28 h-28 mx-auto border-[3px] border-black overflow-hidden relative flex items-center justify-center font-display text-4xl text-white" style={{ background: pull.color || "#7C3AED", textShadow: "2px 2px 0 #000" }}>
+          <span className="absolute">{initials(pull.name)}</span>
           {pull.slug && (
-            <img src={`${BACKEND}/api/portraits/img/${pull.slug}.png`} alt={pull.name}
-              onError={(e) => { e.currentTarget.style.display = "none"; }}
-              className="absolute inset-0 w-full h-full object-cover" />
+            <Portrait slug={pull.slug} variantIdx={-1} alt={pull.name} className="absolute inset-0 w-full h-full object-cover" />
           )}
-          <span className="relative">{initials(pull.name)}</span>
         </div>
         <div className="font-display text-3xl tracking-wide mt-3">{pull.name.toUpperCase()}</div>
 
