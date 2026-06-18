@@ -74,6 +74,7 @@ export default function Dashboard() {
       title: b.name,
       type: b.type,
       holders: (b.holder_ids || []).map((id) => state.roster.find((r) => r.id === id)).filter(Boolean),
+      contender: b.contender_id ? state.roster.find((r) => r.id === b.contender_id) : null,
     }));
   }, [state]);
 
@@ -153,23 +154,32 @@ export default function Dashboard() {
             <div className="font-display text-2xl tracking-widest mb-3 border-b-4 border-black pb-2">CHAMPIONS</div>
             <div className="space-y-3">
               {championCards.length === 0 && <p className="font-hand">No active belts.</p>}
-              {championCards.map(({ title, type, holders }) => (
-                <div key={title} className="flex items-center gap-3 bv-panel-sm bg-[var(--bv-yellow)] p-2" data-testid={`champ-${title}`}>
-                  {holders.length > 0 ? (
-                    <div className="flex -space-x-2">
-                      {holders.map((wr) => (
-                        <div key={wr.id} className="font-display text-lg leading-none w-10 h-10 border-[3px] border-black flex items-center justify-center" style={{ background: wr.color, color: "white", textShadow: "1px 1px 0 #000" }}>
-                          {wr.name.split(" ").map((s) => s[0]).join("").slice(0, 2)}
-                        </div>
-                      ))}
+              {championCards.map(({ title, type, holders, contender }) => (
+                <div key={title} className="bv-panel-sm bg-[var(--bv-yellow)] p-2" data-testid={`champ-${title}`}>
+                  <div className="flex items-center gap-3">
+                    {holders.length > 0 ? (
+                      <div className="flex -space-x-2">
+                        {holders.map((wr) => (
+                          <div key={wr.id} className="font-display text-lg leading-none w-10 h-10 border-[3px] border-black flex items-center justify-center" style={{ background: wr.color, color: "white", textShadow: "1px 1px 0 #000" }}>
+                            {wr.name.split(" ").map((s) => s[0]).join("").slice(0, 2)}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="w-10 h-10 border-[3px] border-black bg-white flex items-center justify-center font-display text-xs">VAC</div>
+                    )}
+                    <div>
+                      <div className="bv-label">{title.toUpperCase()}{type === "tag" ? " (TAG)" : ""}</div>
+                      <div className="font-display text-xl leading-none">{holders.length ? holders.map((w) => w.name.toUpperCase()).join(" & ") : "VACANT"}</div>
                     </div>
-                  ) : (
-                    <div className="w-10 h-10 border-[3px] border-black bg-white flex items-center justify-center font-display text-xs">VAC</div>
-                  )}
-                  <div>
-                    <div className="bv-label">{title.toUpperCase()}{type === "tag" ? " (TAG)" : ""}</div>
-                    <div className="font-display text-xl leading-none">{holders.length ? holders.map((w) => w.name.toUpperCase()).join(" & ") : "VACANT"}</div>
                   </div>
+                  {contender && (
+                    <div className="mt-1.5 pt-1.5 border-t-2 border-black/30 flex items-center gap-1 font-hand text-sm" data-testid={`contender-${title}`}>
+                      <span className="bv-label bg-[var(--bv-red)] text-white px-1">#1</span>
+                      <span className="font-bold">{contender.name}</span>
+                      <span className="opacity-70">awaits a title shot</span>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>

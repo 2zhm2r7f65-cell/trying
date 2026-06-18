@@ -70,6 +70,7 @@ export default function MatchResult({ show, onClose }) {
                       <div className="bv-label">
                         {(r.slot || `MATCH ${i + 1}`).toUpperCase()} — {r.stipulation.toUpperCase()}
                         {r.is_title_match ? ` · ${(r.belt_name || "TITLE").toUpperCase()}` : ""}
+                        {r.is_contender_match ? ` · #1 CONTENDER` : ""}
                         {r.scripted ? " · SCRIPTED" : ""}
                       </div>
                       <div className="font-display text-2xl tracking-wide">
@@ -112,6 +113,11 @@ export default function MatchResult({ show, onClose }) {
                   {r.title_transferred && (
                     <div className="mt-2 bg-[var(--bv-yellow)] border-4 border-black p-2 font-display text-xl tracking-wider">
                       {r.title_transferred.title.toUpperCase()}: {r.title_transferred.from} → {r.title_transferred.to}
+                    </div>
+                  )}
+                  {r.new_contender && (
+                    <div className="mt-2 bg-[var(--bv-red)] text-white border-4 border-black p-2 font-display text-xl tracking-wider" data-testid={`contender-result-${i}`}>
+                      #1 CONTENDER: {r.new_contender.wrestler.toUpperCase()} → {r.new_contender.belt.toUpperCase()}
                     </div>
                   )}
                 </div>

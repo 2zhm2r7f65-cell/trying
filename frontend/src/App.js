@@ -9,6 +9,7 @@ import Register from "@/pages/Register";
 import Dashboard from "@/pages/Dashboard";
 import Roster from "@/pages/Roster";
 import BookShow from "@/pages/BookShow";
+import Rankings from "@/pages/Rankings";
 import Stocks from "@/pages/Stocks";
 import History from "@/pages/History";
 import Shop from "@/pages/Shop";
@@ -49,9 +50,11 @@ function App() {
         <BrowserRouter>
           <Toaster
             position="top-right"
+            theme="light"
             toastOptions={{
               style: {
                 background: "#FDFBF7",
+                color: "#0A0A0A",
                 border: "3px solid #0A0A0A",
                 boxShadow: "4px 4px 0 0 #0A0A0A",
                 fontFamily: "Work Sans, sans-serif",
@@ -65,6 +68,7 @@ function App() {
             <Route element={<ProtectedLayout />}>
               <Route path="/" element={<Dashboard />} />
               <Route path="/roster" element={<Roster />} />
+              <Route path="/rankings" element={<Rankings />} />
               <Route path="/book" element={<BookShow />} />
               <Route path="/stocks" element={<Stocks />} />
               <Route path="/shop" element={<Shop />} />

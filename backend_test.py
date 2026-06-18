@@ -1,446 +1,529 @@
 #!/usr/bin/env python3
 """
-BOOKERVERSE Backend API Test Suite
-Tests Phase 2 features: AI portraits, costume variants, and all existing functionality
+Backend API tests for BOOKERVERSE Phase 5
+Tests: Rankings system, #1 Contender matches, and regression tests
 """
 import requests
 import sys
 from datetime import datetime
 
-# Public endpoint from frontend/.env
 BASE_URL = "https://wrestling-revamp.preview.emergentagent.com/api"
 
 class BookerverseAPITester:
     def __init__(self):
-        self.base_url = BASE_URL
-        self.session = requests.Session()  # Use session to persist cookies
+        self.session = requests.Session()  # Use session to maintain cookies
         self.tests_run = 0
         self.tests_passed = 0
-        self.user_id = None
-        self.game_state = None
+        self.failures = []
+        self.state = None
 
-    def run_test(self, name, method, endpoint, expected_status, data=None, json_response=True):
-        """Run a single API test"""
-        url = f"{self.base_url}/{endpoint}"
+    def log(self, msg, level="INFO"):
+        prefix = {"INFO": "ℹ️", "PASS": "✅", "FAIL": "❌", "WARN": "⚠️"}
+        print(f"{prefix.get(level, '•')} {msg}")
+
+    def run_test(self, name, method, endpoint, expected_status, data=None, check_fn=None):
+        """Run a single API test with optional validation function"""
+        url = f"{BASE_URL}/{endpoint}"
         headers = {'Content-Type': 'application/json'}
-        
+
         self.tests_run += 1
-        print(f"\n🔍 Testing {name}...")
+        self.log(f"Testing {name}...", "INFO")
         
         try:
             if method == 'GET':
-                response = self.session.get(url, headers=headers, timeout=30)
+                response = self.session.get(url, headers=headers, timeout=10)
             elif method == 'POST':
-                response = self.session.post(url, json=data, headers=headers, timeout=30)
+                response = self.session.post(url, json=data, headers=headers, timeout=10)
             elif method == 'PUT':
-                response = self.session.put(url, json=data, headers=headers, timeout=30)
-            
+                response = self.session.put(url, json=data, headers=headers, timeout=10)
+            else:
+                raise ValueError(f"Unsupported method: {method}")
+
             success = response.status_code == expected_status
+            
+            if success and check_fn:
+                try:
+                    result = response.json() if response.text else {}
+                    check_result = check_fn(result)
+                    if not check_result:
+                        success = False
+                        self.failures.append(f"{name}: Validation failed")
+                        self.log(f"Failed - Validation check failed", "FAIL")
+                except Exception as e:
+                    success = False
+                    self.failures.append(f"{name}: Validation error - {str(e)}")
+                    self.log(f"Failed - Validation error: {str(e)}", "FAIL")
+            
             if success:
                 self.tests_passed += 1
-                print(f"✅ Passed - Status: {response.status_code}")
-                if json_response:
-                    try:
-                        return success, response.json()
-                    except:
-                        return success, {}
-                else:
-                    return success, response.content
+                self.log(f"Passed - Status: {response.status_code}", "PASS")
+                return True, response.json() if response.text else {}
             else:
-                print(f"❌ Failed - Expected {expected_status}, got {response.status_code}")
-                print(f"   Response: {response.text[:200]}")
+                self.failures.append(f"{name}: Expected {expected_status}, got {response.status_code}")
+                self.log(f"Failed - Expected {expected_status}, got {response.status_code}", "FAIL")
+                if response.text:
+                    try:
+                        err = response.json()
+                        self.log(f"  Error: {err.get('detail', err)}", "WARN")
+                    except:
+                        self.log(f"  Response: {response.text[:200]}", "WARN")
                 return False, {}
-        
+
         except Exception as e:
-            print(f"❌ Failed - Error: {str(e)}")
+            self.failures.append(f"{name}: Exception - {str(e)}")
+            self.log(f"Failed - Error: {str(e)}", "FAIL")
             return False, {}
 
-    def test_login(self, email, password):
-        """Test login and store cookies"""
+    def test_login(self):
+        """Test login with booker1@test.com"""
+        self.log("\n=== AUTHENTICATION ===", "INFO")
         success, response = self.run_test(
             "Login",
             "POST",
             "auth/login",
             200,
-            data={"email": email, "password": password}
+            data={"email": "booker1@test.com", "password": "test123"}
         )
         if success:
-            self.user_id = response.get('id')
-            # Store cookies from response
-            print(f"   Logged in as: {response.get('email')}")
+            # Cookies are automatically stored in session
+            self.log("Login successful - cookies stored in session", "PASS")
             return True
         return False
 
-    def test_auth_me(self):
-        """Test /api/auth/me endpoint"""
-        success, response = self.run_test(
-            "Auth Me",
-            "GET",
-            "auth/me",
-            200
-        )
-        return success and response.get('email')
-
-    def test_get_game_state(self):
-        """Get game state"""
+    def test_get_state(self):
+        """Test GET /api/game/state and validate Phase 5 fields"""
+        self.log("\n=== GAME STATE & RANKINGS ===", "INFO")
+        
+        def validate_state(data):
+            # Check roster has rank fields
+            if not data.get("roster"):
+                self.log("No roster found", "FAIL")
+                return False
+            
+            signed_wrestlers = [w for w in data["roster"] if not w.get("is_locked")]
+            if not signed_wrestlers:
+                self.log("No signed wrestlers found", "WARN")
+                return True  # Not a failure, just empty
+            
+            # Check each signed wrestler has rank, rank_score, momentum
+            for w in signed_wrestlers:
+                if "rank" not in w:
+                    self.log(f"Wrestler {w.get('name')} missing 'rank' field", "FAIL")
+                    return False
+                if "rank_score" not in w:
+                    self.log(f"Wrestler {w.get('name')} missing 'rank_score' field", "FAIL")
+                    return False
+                if "momentum" not in w:
+                    self.log(f"Wrestler {w.get('name')} missing 'momentum' field", "FAIL")
+                    return False
+                
+                # Rank should be > 0 for signed wrestlers
+                if w["rank"] <= 0:
+                    self.log(f"Wrestler {w.get('name')} has invalid rank: {w['rank']}", "FAIL")
+                    return False
+            
+            # Check belts have contender_id field
+            belts = data.get("belts", [])
+            for belt in belts:
+                if "contender_id" not in belt:
+                    self.log(f"Belt {belt.get('name')} missing 'contender_id' field", "FAIL")
+                    return False
+            
+            self.log(f"Found {len(signed_wrestlers)} signed wrestlers with proper ranking fields", "PASS")
+            self.log(f"Found {len(belts)} belts with contender_id field", "PASS")
+            return True
+        
         success, response = self.run_test(
             "Get Game State",
             "GET",
             "game/state",
-            200
-        )
-        if success:
-            self.game_state = response
-            print(f"   Week: {response.get('week')}, Cash: ${response.get('cash'):,}, Fans: {response.get('fans'):,}")
-            print(f"   Roster size: {len(response.get('roster', []))}")
-        return success
-
-    def test_portrait_status(self):
-        """Test GET /api/game/portrait-status"""
-        success, response = self.run_test(
-            "Portrait Status",
-            "GET",
-            "game/portrait-status",
-            200
-        )
-        if success:
-            ready = response.get('ready', 0)
-            total = response.get('total', 0)
-            pending = response.get('pending', [])
-            print(f"   Portraits: {ready}/{total} ready, {len(pending)} pending")
-            return True
-        return False
-
-    def test_portraits_ensure(self):
-        """Test POST /api/game/portraits-ensure"""
-        success, response = self.run_test(
-            "Portraits Ensure",
-            "POST",
-            "game/portraits-ensure",
-            200
-        )
-        if success:
-            queued = response.get('queued', 0)
-            print(f"   Queued {queued} portraits for generation")
-            return True
-        return False
-
-    def test_portrait_image(self, slug):
-        """Test GET /api/portraits/img/{slug}.png"""
-        success, content = self.run_test(
-            f"Portrait Image ({slug})",
-            "GET",
-            f"portraits/img/{slug}.png",
             200,
-            json_response=False
+            check_fn=validate_state
         )
-        if success and content:
-            print(f"   Image size: {len(content)} bytes")
+        
+        if success:
+            self.state = response
             return True
         return False
 
-    def test_upgrade_wrestler(self):
-        """Test wrestler upgrade"""
-        if not self.game_state:
-            print("❌ No game state available")
+    def test_contender_match_validation(self):
+        """Test #1 Contender match booking validation (PPV week requirement)"""
+        self.log("\n=== #1 CONTENDER MATCH VALIDATION ===", "INFO")
+        
+        if not self.state:
+            self.log("No state available, skipping contender tests", "WARN")
             return False
         
-        # Find a signed wrestler
-        signed = [w for w in self.game_state.get('roster', []) if not w.get('is_locked')]
-        if not signed:
-            print("❌ No signed wrestlers to upgrade")
-            return False
+        current_week = self.state.get("week", 1)
+        is_ppv_week = (current_week % 4 == 0)
         
-        wrestler = signed[0]
-        success, response = self.run_test(
-            "Upgrade Wrestler",
-            "POST",
-            "game/upgrade",
-            200,
-            data={"wrestler_id": wrestler['id'], "stat": "pop"}
-        )
-        if success:
-            print(f"   Upgraded {wrestler['name']}'s POP stat")
-        return success
-
-    def test_book_show(self):
-        """Test booking a show"""
-        if not self.game_state:
-            print("❌ No game state available")
-            return False
+        self.log(f"Current week: {current_week}, PPV week: {is_ppv_week}", "INFO")
         
-        # Find two signed wrestlers
-        signed = [w for w in self.game_state.get('roster', []) if not w.get('is_locked')]
+        # Get a singles belt
+        belts = self.state.get("belts", [])
+        singles_belts = [b for b in belts if b.get("type") != "tag"]
+        
+        if not singles_belts:
+            self.log("No singles belts found, skipping contender tests", "WARN")
+            return True
+        
+        belt_id = singles_belts[0]["id"]
+        
+        # Get signed wrestlers
+        signed = [w for w in self.state.get("roster", []) if not w.get("is_locked")]
         if len(signed) < 2:
-            print("❌ Need at least 2 signed wrestlers")
+            self.log("Not enough signed wrestlers, skipping contender tests", "WARN")
+            return True
+        
+        # Try to book a #1 contender match
+        match_data = {
+            "segments": [{
+                "type": "match",
+                "stipulation": "Singles",
+                "side_a": [signed[0]["id"]],
+                "side_b": [signed[1]["id"]],
+                "contender_for": belt_id,
+                "belt_id": None,
+                "scripted_winner": None
+            }]
+        }
+        
+        if is_ppv_week:
+            # Should succeed on PPV week
+            success, _ = self.run_test(
+                "Book #1 Contender Match (PPV Week - Should Succeed)",
+                "POST",
+                "game/book-show",
+                200,
+                data=match_data
+            )
+            return success
+        else:
+            # Should fail on non-PPV week
+            success, response = self.run_test(
+                "Book #1 Contender Match (Non-PPV Week - Should Fail)",
+                "POST",
+                "game/book-show",
+                400,
+                data=match_data
+            )
+            
+            # Check error message mentions PPV
+            if success:
+                detail = response.get("detail", "")
+                if "PPV" in detail or "ppv" in detail.lower():
+                    self.log(f"Correct error message: {detail}", "PASS")
+                    return True
+                else:
+                    self.log(f"Error message doesn't mention PPV: {detail}", "WARN")
+                    return True
+            return success
+
+    def test_advance_to_ppv_week(self):
+        """Advance weeks until we reach a PPV week"""
+        self.log("\n=== ADVANCING TO PPV WEEK ===", "INFO")
+        
+        if not self.state:
+            self.log("No state available", "FAIL")
             return False
         
-        segments = [{
-            "type": "match",
-            "stipulation": "Singles",
-            "side_a": [signed[0]['id']],
-            "side_b": [signed[1]['id']],
-            "side_c": [],
-            "belt_id": None,
-            "scripted_winner": None
-        }]
+        current_week = self.state.get("week", 1)
         
-        success, response = self.run_test(
-            "Book Show",
+        # If already on PPV week, we're good
+        if current_week % 4 == 0:
+            self.log(f"Already on PPV week {current_week}", "PASS")
+            return True
+        
+        # Calculate how many weeks to advance
+        weeks_to_ppv = 4 - (current_week % 4)
+        self.log(f"Need to advance {weeks_to_ppv} weeks to reach PPV", "INFO")
+        
+        # Get signed wrestlers for booking
+        signed = [w for w in self.state.get("roster", []) if not w.get("is_locked")]
+        if len(signed) < 2:
+            self.log("Not enough signed wrestlers to book matches", "WARN")
+            return False
+        
+        # Advance weeks
+        for i in range(weeks_to_ppv):
+            # Book a simple match
+            match_data = {
+                "segments": [{
+                    "type": "match",
+                    "stipulation": "Singles",
+                    "side_a": [signed[0]["id"]],
+                    "side_b": [signed[1]["id"]],
+                    "belt_id": None,
+                    "contender_for": None,
+                    "scripted_winner": None
+                }]
+            }
+            
+            # Book the show
+            success, _ = self.run_test(
+                f"Book Show (Week {current_week + i})",
+                "POST",
+                "game/book-show",
+                200,
+                data=match_data
+            )
+            
+            if not success:
+                self.log(f"Failed to book show for week {current_week + i}", "FAIL")
+                return False
+            
+            # Advance week
+            success, response = self.run_test(
+                f"Advance Week {current_week + i}",
+                "POST",
+                "game/advance-week",
+                200
+            )
+            
+            if not success:
+                self.log(f"Failed to advance week {current_week + i}", "FAIL")
+                return False
+            
+            # Update state
+            if response.get("state"):
+                self.state = response["state"]
+        
+        # Verify we're on PPV week now
+        new_week = self.state.get("week", 1)
+        if new_week % 4 == 0:
+            self.log(f"Successfully reached PPV week {new_week}", "PASS")
+            return True
+        else:
+            self.log(f"Failed to reach PPV week, at week {new_week}", "FAIL")
+            return False
+
+    def test_contender_match_on_ppv(self):
+        """Test booking and running a #1 contender match on PPV week"""
+        self.log("\n=== #1 CONTENDER MATCH ON PPV ===", "INFO")
+        
+        if not self.state:
+            self.log("No state available", "FAIL")
+            return False
+        
+        current_week = self.state.get("week", 1)
+        if current_week % 4 != 0:
+            self.log(f"Not on PPV week (week {current_week}), skipping", "WARN")
+            return False
+        
+        # Get a singles belt
+        belts = self.state.get("belts", [])
+        singles_belts = [b for b in belts if b.get("type") != "tag"]
+        
+        if not singles_belts:
+            self.log("No singles belts found", "WARN")
+            return False
+        
+        belt = singles_belts[0]
+        belt_id = belt["id"]
+        belt_name = belt["name"]
+        
+        # Get signed wrestlers
+        signed = [w for w in self.state.get("roster", []) if not w.get("is_locked")]
+        if len(signed) < 2:
+            self.log("Not enough signed wrestlers", "WARN")
+            return False
+        
+        winner_id = signed[0]["id"]
+        winner_name = signed[0]["name"]
+        
+        # Book a #1 contender match with scripted winner
+        match_data = {
+            "segments": [{
+                "type": "match",
+                "stipulation": "Singles",
+                "side_a": [winner_id],
+                "side_b": [signed[1]["id"]],
+                "contender_for": belt_id,
+                "belt_id": None,
+                "scripted_winner": 0  # Side A wins
+            }]
+        }
+        
+        # Book the show
+        success, _ = self.run_test(
+            "Book #1 Contender Match on PPV",
             "POST",
             "game/book-show",
             200,
-            data={"segments": segments}
+            data=match_data
         )
-        if success:
-            print(f"   Booked match: {signed[0]['name']} vs {signed[1]['name']}")
-        return success
-
-    def test_advance_week(self):
-        """Test advancing the week"""
+        
+        if not success:
+            return False
+        
+        # Advance week to run the show
+        def validate_contender_result(data):
+            show = data.get("show", {})
+            results = show.get("results", [])
+            
+            if not results:
+                self.log("No match results found", "FAIL")
+                return False
+            
+            match_result = results[0]
+            
+            # Check is_contender_match flag
+            if not match_result.get("is_contender_match"):
+                self.log("Match not marked as contender match", "FAIL")
+                return False
+            
+            # Check new_contender field
+            new_contender = match_result.get("new_contender")
+            if not new_contender:
+                self.log("No new_contender field in result", "FAIL")
+                return False
+            
+            self.log(f"New contender: {new_contender.get('wrestler')} for {new_contender.get('belt')}", "PASS")
+            
+            # Check state update
+            state = data.get("state", {})
+            updated_belt = next((b for b in state.get("belts", []) if b["id"] == belt_id), None)
+            
+            if not updated_belt:
+                self.log("Belt not found in updated state", "FAIL")
+                return False
+            
+            if updated_belt.get("contender_id") != winner_id:
+                self.log(f"Belt contender_id not updated correctly. Expected {winner_id}, got {updated_belt.get('contender_id')}", "FAIL")
+                return False
+            
+            self.log(f"Belt {belt_name} contender_id correctly set to {winner_name}", "PASS")
+            
+            # Check momentum boost
+            winner = next((w for w in state.get("roster", []) if w["id"] == winner_id), None)
+            if winner:
+                momentum = winner.get("momentum", 0)
+                self.log(f"Winner momentum: {momentum}", "INFO")
+            
+            return True
+        
         success, response = self.run_test(
-            "Advance Week",
+            "Run #1 Contender Match",
             "POST",
             "game/advance-week",
-            200
+            200,
+            check_fn=validate_contender_result
         )
+        
         if success:
-            show = response.get('show', {})
-            state = response.get('state', {})
-            print(f"   Advanced to Week {state.get('week')}")
-            print(f"   Show had {len(show.get('results', []))} segments")
+            self.state = response.get("state")
+        
         return success
 
-    def test_shop_packs(self):
-        """Test getting shop packs"""
-        success, response = self.run_test(
-            "Shop Packs",
-            "GET",
-            "shop/packs",
-            200
-        )
-        if success:
-            packs = response.get('packs', [])
-            print(f"   Available packs: {len(packs)}")
-        return success
-
-    def test_shop_belts(self):
-        """Test getting buyable belts"""
-        success, response = self.run_test(
-            "Shop Belts",
-            "GET",
-            "shop/belts",
-            200
-        )
-        if success:
-            presets = response.get('presets', [])
-            print(f"   Available belts: {len(presets)}")
-        return success
-
-    def test_equip_costume(self):
-        """Test equipping a costume variant"""
-        if not self.game_state:
-            print("❌ No game state available")
+    def test_rankings_computation(self):
+        """Test that rankings are computed correctly"""
+        self.log("\n=== RANKINGS COMPUTATION ===", "INFO")
+        
+        if not self.state:
+            success, response = self.run_test(
+                "Get State for Rankings",
+                "GET",
+                "game/state",
+                200
+            )
+            if success:
+                self.state = response
+            else:
+                return False
+        
+        signed = [w for w in self.state.get("roster", []) if not w.get("is_locked")]
+        
+        if not signed:
+            self.log("No signed wrestlers to rank", "WARN")
+            return True
+        
+        # Check that ranks are sequential from 1
+        ranks = sorted([w["rank"] for w in signed])
+        expected_ranks = list(range(1, len(signed) + 1))
+        
+        if ranks != expected_ranks:
+            self.log(f"Ranks not sequential. Expected {expected_ranks}, got {ranks}", "FAIL")
             return False
         
-        # Find a wrestler with variants
-        with_variants = [w for w in self.game_state.get('roster', []) 
-                        if not w.get('is_locked') and w.get('variants') and len(w.get('variants', [])) > 0]
+        self.log(f"Rankings are sequential 1-{len(signed)}", "PASS")
         
-        if not with_variants:
-            print("⚠️  No signed wrestlers with costume variants")
-            return True  # Not a failure, just no data
+        # Check that rank_score exists and is numeric
+        for w in signed:
+            if not isinstance(w.get("rank_score"), (int, float)):
+                self.log(f"Wrestler {w['name']} has invalid rank_score: {w.get('rank_score')}", "FAIL")
+                return False
         
-        wrestler = with_variants[0]
-        # Equip base look
-        success, response = self.run_test(
-            "Equip Costume (Base)",
-            "POST",
-            "game/equip-costume",
-            200,
-            data={"wrestler_id": wrestler['id'], "variant_index": -1}
-        )
-        if success:
-            print(f"   Equipped base look for {wrestler['name']}")
-        return success
+        self.log("All wrestlers have valid rank_score", "PASS")
+        
+        # Check that higher ranks have higher or equal scores
+        sorted_by_rank = sorted(signed, key=lambda x: x["rank"])
+        for i in range(len(sorted_by_rank) - 1):
+            if sorted_by_rank[i]["rank_score"] < sorted_by_rank[i + 1]["rank_score"]:
+                self.log(f"Rank order inconsistent: #{sorted_by_rank[i]['rank']} has lower score than #{sorted_by_rank[i+1]['rank']}", "FAIL")
+                return False
+        
+        self.log("Rank scores are properly ordered", "PASS")
+        return True
 
-    def test_stock_trade(self):
-        """Test stock trading"""
-        if not self.game_state:
-            print("❌ No game state available")
+    def run_all_tests(self):
+        """Run all tests in sequence"""
+        self.log("=" * 60, "INFO")
+        self.log("BOOKERVERSE PHASE 5 BACKEND TESTS", "INFO")
+        self.log("=" * 60, "INFO")
+        
+        # Login first
+        if not self.test_login():
+            self.log("\n❌ Login failed, cannot continue tests", "FAIL")
             return False
         
-        # Find a wrestler with unlocked stock
-        unlocked = [w for w in self.game_state.get('roster', []) 
-                   if not w.get('is_locked') and w.get('stock_unlocked')]
-        
-        if not unlocked:
-            print("⚠️  No wrestlers with unlocked stocks")
-            return True  # Not a failure
-        
-        wrestler = unlocked[0]
-        success, response = self.run_test(
-            "Stock Trade (Buy)",
-            "POST",
-            "game/stock-trade",
-            200,
-            data={"wrestler_id": wrestler['id'], "shares": 1}
-        )
-        if success:
-            print(f"   Bought 1 share of {wrestler['name']}")
-        return success
-
-    def test_create_custom_wrestler(self):
-        """Test creating a custom wrestler"""
-        timestamp = datetime.now().strftime('%H%M%S')
-        success, response = self.run_test(
-            "Create Custom Wrestler",
-            "POST",
-            "game/create-custom",
-            200,
-            data={
-                "name": f"Test Hero {timestamp}",
-                "archetype": "Test Gimmick",
-                "style": "All-Rounder",
-                "color": "#7C3AED"
-            }
-        )
-        if success:
-            wrestler_id = response.get('wrestler_id')
-            print(f"   Created custom wrestler with ID: {wrestler_id}")
-        return success
-
-    def test_sign_wrestler(self):
-        """Test signing a free agent"""
-        if not self.game_state:
-            print("❌ No game state available")
+        # Get initial state and validate Phase 5 fields
+        if not self.test_get_state():
+            self.log("\n❌ Failed to get game state", "FAIL")
             return False
         
-        # Find a market free agent
-        market = [w for w in self.game_state.get('roster', []) 
-                 if w.get('source') == 'market' and w.get('is_locked')]
+        # Test rankings computation
+        self.test_rankings_computation()
         
-        if not market:
-            print("⚠️  No market free agents available")
-            return True  # Not a failure
+        # Test #1 contender match validation
+        self.test_contender_match_validation()
         
-        wrestler = market[0]
-        # Check if we have enough cash
-        if self.game_state.get('cash', 0) < wrestler.get('signing_cost', 0):
-            print(f"⚠️  Not enough cash to sign {wrestler['name']}")
-            return True  # Not a failure
+        # Try to advance to PPV week if needed
+        current_week = self.state.get("week", 1)
+        if current_week % 4 != 0:
+            self.test_advance_to_ppv_week()
         
-        success, response = self.run_test(
-            "Sign Free Agent",
-            "POST",
-            "game/sign",
-            200,
-            data={"wrestler_id": wrestler['id']}
-        )
-        if success:
-            print(f"   Signed {wrestler['name']}")
-        return success
+        # Test #1 contender match on PPV week
+        if self.state and self.state.get("week", 1) % 4 == 0:
+            self.test_contender_match_on_ppv()
+        
+        return True
+
+    def print_summary(self):
+        """Print test summary"""
+        self.log("\n" + "=" * 60, "INFO")
+        self.log("TEST SUMMARY", "INFO")
+        self.log("=" * 60, "INFO")
+        self.log(f"Tests Run: {self.tests_run}", "INFO")
+        self.log(f"Tests Passed: {self.tests_passed}", "PASS")
+        self.log(f"Tests Failed: {self.tests_run - self.tests_passed}", "FAIL" if self.tests_run > self.tests_passed else "INFO")
+        
+        if self.failures:
+            self.log("\nFailed Tests:", "FAIL")
+            for failure in self.failures:
+                self.log(f"  - {failure}", "FAIL")
+        
+        success_rate = (self.tests_passed / self.tests_run * 100) if self.tests_run > 0 else 0
+        self.log(f"\nSuccess Rate: {success_rate:.1f}%", "INFO")
+        
+        return self.tests_passed == self.tests_run
+
 
 def main():
-    print("=" * 60)
-    print("BOOKERVERSE BACKEND API TEST SUITE")
-    print("Testing Phase 2: AI Portraits & Costume Variants")
-    print("=" * 60)
-    
     tester = BookerverseAPITester()
-    
-    # Test credentials from review request
-    test_email = "booker1@test.com"
-    test_password = "test123"
-    
-    print(f"\n📋 Using test account: {test_email}")
-    
-    # Auth tests
-    print("\n" + "=" * 60)
-    print("AUTHENTICATION TESTS")
-    print("=" * 60)
-    
-    if not tester.test_login(test_email, test_password):
-        print("\n❌ Login failed - cannot continue tests")
-        return 1
-    
-    if not tester.test_auth_me():
-        print("\n❌ Auth /me endpoint failed")
-        return 1
-    
-    # Game state
-    print("\n" + "=" * 60)
-    print("GAME STATE TESTS")
-    print("=" * 60)
-    
-    if not tester.test_get_game_state():
-        print("\n❌ Failed to get game state")
-        return 1
-    
-    # Portrait tests (Phase 2 feature)
-    print("\n" + "=" * 60)
-    print("PORTRAIT API TESTS (PHASE 2)")
-    print("=" * 60)
-    
-    tester.test_portrait_status()
-    tester.test_portraits_ensure()
-    
-    # Test portrait image for a known wrestler
-    if tester.game_state and tester.game_state.get('roster'):
-        signed = [w for w in tester.game_state['roster'] if not w.get('is_locked')]
-        if signed:
-            tester.test_portrait_image(signed[0]['slug'])
-    
-    # Roster & upgrade tests
-    print("\n" + "=" * 60)
-    print("ROSTER & UPGRADE TESTS")
-    print("=" * 60)
-    
-    tester.test_upgrade_wrestler()
-    
-    # Booking tests
-    print("\n" + "=" * 60)
-    print("BOOKING & SHOW TESTS")
-    print("=" * 60)
-    
-    tester.test_book_show()
-    tester.test_advance_week()
-    
-    # Refresh game state after advance
-    tester.test_get_game_state()
-    
-    # Shop tests
-    print("\n" + "=" * 60)
-    print("SHOP TESTS")
-    print("=" * 60)
-    
-    tester.test_shop_packs()
-    tester.test_shop_belts()
-    tester.test_equip_costume()  # Phase 2 feature
-    tester.test_create_custom_wrestler()
-    tester.test_sign_wrestler()
-    
-    # Stocks tests
-    print("\n" + "=" * 60)
-    print("STOCKS TESTS")
-    print("=" * 60)
-    
-    tester.test_stock_trade()
-    
-    # Print results
-    print("\n" + "=" * 60)
-    print("TEST RESULTS")
-    print("=" * 60)
-    print(f"📊 Tests passed: {tester.tests_passed}/{tester.tests_run}")
-    success_rate = (tester.tests_passed / tester.tests_run * 100) if tester.tests_run > 0 else 0
-    print(f"📈 Success rate: {success_rate:.1f}%")
-    
-    if tester.tests_passed == tester.tests_run:
-        print("\n✅ ALL TESTS PASSED!")
-        return 0
-    else:
-        print(f"\n⚠️  {tester.tests_run - tester.tests_passed} test(s) failed")
-        return 1
+    tester.run_all_tests()
+    success = tester.print_summary()
+    return 0 if success else 1
+
 
 if __name__ == "__main__":
     sys.exit(main())

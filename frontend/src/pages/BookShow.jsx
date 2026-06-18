@@ -14,7 +14,7 @@ function stipCfg(stip) {
   return { sides: 2, perSide: 1 };
 }
 function emptyMatch() {
-  return { type: "match", stipulation: "Singles", side_a: [], side_b: [], side_c: [], belt_id: "", scripted_winner: null };
+  return { type: "match", stipulation: "Singles", side_a: [], side_b: [], side_c: [], belt_id: "", contender_for: "", scripted_winner: null };
 }
 function emptyPromo() {
   return { type: "promo", wrestler: "", topic: "Callout", target: "" };
@@ -31,7 +31,7 @@ export default function BookShow() {
       setSegments(segs.map((s) =>
         s.type === "promo"
           ? { type: "promo", wrestler: s.wrestler || "", topic: s.topic || "Callout", target: s.target || "" }
-          : { type: "match", stipulation: s.stipulation, side_a: s.side_a || [], side_b: s.side_b || [], side_c: s.side_c || [], belt_id: s.belt_id || "", scripted_winner: s.scripted_winner ?? null }
+          : { type: "match", stipulation: s.stipulation, side_a: s.side_a || [], side_b: s.side_b || [], side_c: s.side_c || [], belt_id: s.belt_id || "", contender_for: s.contender_for || "", scripted_winner: s.scripted_winner ?? null }
       ));
     }
   }, [state?.pending_show?.segments?.length]); // eslint-disable-line
@@ -61,7 +61,7 @@ export default function BookShow() {
     arr[slot] = value;
     update(i, { [sideKey]: arr.filter(Boolean) });
   };
-  const onStip = (i, stip) => update(i, { stipulation: stip, side_a: [], side_b: [], side_c: [], belt_id: "", scripted_winner: null });
+  const onStip = (i, stip) => update(i, { stipulation: stip, side_a: [], side_b: [], side_c: [], belt_id: "", contender_for: "", scripted_winner: null });
   const remove = (i) => setSegments(segments.filter((_, idx) => idx !== i));
   const move = (i, dir) => {
     const j = i + dir;
@@ -103,7 +103,7 @@ export default function BookShow() {
     const payload = segments.map((s) =>
       s.type === "promo"
         ? { type: "promo", wrestler: s.wrestler, topic: s.topic, target: s.target || null }
-        : { type: "match", stipulation: s.stipulation, side_a: s.side_a, side_b: s.side_b, side_c: s.side_c, belt_id: s.belt_id || null, scripted_winner: s.scripted_winner }
+        : { type: "match", stipulation: s.stipulation, side_a: s.side_a, side_b: s.side_b, side_c: s.side_c, belt_id: s.belt_id || null, contender_for: s.contender_for || null, scripted_winner: s.scripted_winner }
     );
     const res = await bookShow(payload);
     if (res.ok) { toast.success("Card locked in! Advance the week to run it."); nav("/"); }
@@ -171,7 +171,7 @@ export default function BookShow() {
               </div>
             ) : (
               <MatchEditor
-                seg={s} i={i} belts={belts} signed={signed}
+                seg={s} i={i} belts={belts} signed={signed} isPPV={isPPV}
                 wrestlerOptions={wrestlerOptions} onStip={onStip} setSide={setSide} update={update}
               />
             )}
@@ -182,9 +182,10 @@ export default function BookShow() {
   );
 }
 
-function MatchEditor({ seg, i, belts, signed, wrestlerOptions, onStip, setSide, update }) {
+function MatchEditor({ seg, i, belts, signed, isPPV, wrestlerOptions, onStip, setSide, update }) {
   const cfg = stipCfg(seg.stipulation);
   const beltOptions = belts.filter((b) => (b.type === "tag") === (seg.stipulation === "Tag Team"));
+  const singlesBelts = belts.filter((b) => b.type !== "tag");
   const sideKeys = cfg.sides === 3 ? ["side_a", "side_b", "side_c"] : ["side_a", "side_b"];
   const sideLabels = { side_a: "SIDE A", side_b: "SIDE B", side_c: "SIDE C" };
 
@@ -216,13 +217,24 @@ function MatchEditor({ seg, i, belts, signed, wrestlerOptions, onStip, setSide, 
         <select data-testid={`match-${i}-stip`} value={seg.stipulation} onChange={(e) => onStip(i, e.target.value)} className="bv-input max-w-[170px]">
           {STIPS.map((st) => <option key={st} value={st}>{st}</option>)}
         </select>
-        <select data-testid={`match-${i}-belt`} value={seg.belt_id} onChange={(e) => update(i, { belt_id: e.target.value })} className="bv-input max-w-[220px]">
+        <select data-testid={`match-${i}-belt`} value={seg.belt_id} onChange={(e) => update(i, { belt_id: e.target.value, contender_for: "" })} className="bv-input max-w-[220px]" disabled={!!seg.contender_for}>
           <option value="">No title on the line</option>
           {beltOptions.map((b) => <option key={b.id} value={b.id}>🏆 {b.name}{b.type === "tag" ? " (Tag)" : ""}</option>)}
         </select>
+        {isPPV && (
+          <select data-testid={`match-${i}-contender`} value={seg.contender_for} onChange={(e) => update(i, { contender_for: e.target.value, belt_id: "" })} className="bv-input max-w-[240px]" disabled={!!seg.belt_id}>
+            <option value="">Not a #1 contender match</option>
+            {singlesBelts.map((b) => <option key={b.id} value={b.id}>⚔ #1 Contender — {b.name}</option>)}
+          </select>
+        )}
         {seg.belt_id && (
           <span className="burst" style={{ fontSize: "0.7rem", padding: "2px 8px" }}>
             <Trophy size={12} className="inline" strokeWidth={3} /> TITLE MATCH
+          </span>
+        )}
+        {seg.contender_for && (
+          <span className="burst" style={{ fontSize: "0.7rem", padding: "2px 8px", background: "var(--bv-red)", color: "#fff" }}>
+            #1 CONTENDER
           </span>
         )}
       </div>

@@ -200,6 +200,18 @@ def simulate_match(state, seg):
             title_transferred = {"title": belt["name"], "from": ", ".join(prev_names) or "Vacant",
                                  "to": ", ".join(w["name"] for w in winner_side)}
 
+    # ---- #1 contender match: winner earns a guaranteed shot + momentum ----
+    contender_set = None
+    cfor_id = seg.get("contender_for") or None
+    cbelt = belt_by_id(state, cfor_id) if cfor_id else None
+    if cbelt and winner_side:
+        new_contender = winner_side[0]
+        cbelt["contender_id"] = new_contender["id"]
+        for w in winner_side:
+            w["momentum"] = min(25, w.get("momentum", 0) + 6)
+        contender_set = {"belt": cbelt["name"], "wrestler": new_contender["name"]}
+        pbp.append(f"{new_contender['name']} is now the #1 CONTENDER for the {cbelt['name']}!")
+
     # ---- records + stock unlock progress ----
     for w in winner_side:
         w["wins"] += 1; w["matches"] += 1; w["lifetime_rating_sum"] += star
@@ -234,6 +246,9 @@ def simulate_match(state, seg):
         "feud": feud_label,
         "crowd": crowd, "play_by_play": pbp,
         "title_transferred": title_transferred,
+        "is_contender_match": bool(cbelt),
+        "contender_for": cbelt["name"] if cbelt else None,
+        "new_contender": contender_set,
     }
 
 
@@ -332,3 +347,52 @@ def sync_champions(state):
             if w:
                 w["is_champion"] = True
                 w["title"] = belt["name"]
+
+
+# ---------------- rankings & momentum ----------------
+def update_momentum(state, match_results):
+    """Track recent form: wins build momentum, losses sap it, everything decays toward 0."""
+    winners, losers = set(), set()
+    for r in match_results:
+        wids = set(r.get("winner_ids", []))
+        winners |= wids
+        for side in r.get("participants", []):
+            for wid in side:
+                if wid not in wids:
+                    losers.add(wid)
+    for w in state["roster"]:
+        m = w.get("momentum", 0)
+        if w["id"] in winners:
+            m += 3
+        elif w["id"] in losers:
+            m -= 2
+        if m > 0:
+            m -= 1
+        elif m < 0:
+            m += 1
+        w["momentum"] = max(-15, min(25, m))
+
+
+def ranking_score(w):
+    matches = w.get("matches", 0)
+    wins = w.get("wins", 0)
+    losses = w.get("losses", 0)
+    win_pct = (wins / matches) if matches else 0.0
+    avg = (w.get("lifetime_rating_sum", 0) / matches) if matches else 0.0
+    score = (wins - losses) * 4 + win_pct * 25 + w.get("momentum", 0) * 3 + avg * 8
+    if w.get("is_champion"):
+        score += 20
+    return score
+
+
+def compute_rankings(state):
+    """Assign a 1-based rank to every signed wrestler by record + momentum + form."""
+    signed = [w for w in state["roster"] if not w.get("is_locked")]
+    signed.sort(key=ranking_score, reverse=True)
+    for i, w in enumerate(signed):
+        w["rank"] = i + 1
+        w["rank_score"] = round(ranking_score(w), 1)
+    for w in state["roster"]:
+        if w.get("is_locked"):
+            w["rank"] = 0
+            w["rank_score"] = 0.0

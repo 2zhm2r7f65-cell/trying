@@ -28,7 +28,8 @@ from game_data import (STARTING_ROSTER, MARKET_FREE_AGENTS, MYSTERY_PACKS,
 import game_engine as eng
 from game_engine import (slugify, simulate_match, simulate_promo, apply_billing,
                          advance_stocks, sync_champions, belt_by_id, appearance_fee,
-                         show_venue_cost, per_match_cost, MATCHES_REQUIRED_UNLOCK, PPV_INTERVAL)
+                         show_venue_cost, per_match_cost, MATCHES_REQUIRED_UNLOCK, PPV_INTERVAL,
+                         update_momentum, compute_rankings)
 
 # ---------------- Setup ----------------
 mongo_url = os.environ['MONGO_URL']
@@ -172,6 +173,9 @@ def _new_wrestler(row, locked=False, source=None, slug_override=None):
         "shards": 0,
         "shards_required": SHARDS_REQUIRED,
         "signing_cost": 0,
+        "momentum": 0,
+        "rank": 0,
+        "rank_score": 0.0,
     }
 
 
@@ -193,7 +197,7 @@ def _seed_belts(roster):
     for b in DEFAULT_BELTS:
         champ = name_idx.get(b["champ"])
         belts.append({"id": _secrets.token_hex(6), "name": b["name"], "type": b["type"],
-                      "holder_ids": [champ["id"]] if champ else []})
+                      "holder_ids": [champ["id"]] if champ else [], "contender_id": None})
     return belts
 
 
@@ -223,6 +227,7 @@ def initial_game_state(uid: str) -> dict:
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     sync_champions(state)
+    compute_rankings(state)
     return state
 
 
@@ -253,9 +258,14 @@ def _ensure_packs(state) -> bool:
         if "slug" not in w:
             w["slug"] = slugify(w["name"]); changed = True
         for k, v in (("source", None), ("shards", 0), ("shards_required", SHARDS_REQUIRED),
-                     ("signing_cost", 0), ("matches_required_unlock", MATCHES_REQUIRED_UNLOCK)):
+                     ("signing_cost", 0), ("matches_required_unlock", MATCHES_REQUIRED_UNLOCK),
+                     ("momentum", 0), ("rank", 0), ("rank_score", 0.0)):
             if k not in w:
                 w[k] = v; changed = True
+
+    for belt in state.get("belts", []):
+        if "contender_id" not in belt:
+            belt["contender_id"] = None; changed = True
 
     # belts: convert legacy championships dict if present
     if "belts" not in state:
@@ -284,6 +294,7 @@ def _ensure_packs(state) -> bool:
                 changed = True
 
     sync_champions(state)
+    compute_rankings(state)
     return changed
 
 
@@ -493,6 +504,15 @@ async def book_show(payload: BookShowIn, user=Depends(get_current_user)):
                 for side in [seg.get("side_a", []), seg.get("side_b", []), seg.get("side_c", [])]:
                     if side and len(side) != need:
                         raise HTTPException(400, f"{belt['name']} ({belt['type']}) needs {need} per side.")
+            contender_for = seg.get("contender_for") or None
+            if contender_for:
+                is_ppv_week = (s["week"] % PPV_INTERVAL == 0)
+                if not is_ppv_week:
+                    raise HTTPException(400, "#1 Contender matches can only be booked on PPV weeks.")
+                cbelt = belt_by_id(s, contender_for)
+                if not cbelt: raise HTTPException(400, "Unknown championship for contender match.")
+                if belt_id:
+                    raise HTTPException(400, "A match can't be both a title match and a #1 contender match.")
             sw = seg.get("scripted_winner")
             n_sides = 3 if seg.get("side_c") else 2
             if sw is not None and not (0 <= sw < n_sides):
@@ -500,6 +520,7 @@ async def book_show(payload: BookShowIn, user=Depends(get_current_user)):
             clean_segments.append({"type": "match", "stipulation": seg.get("stipulation", "Singles"),
                                    "side_a": seg.get("side_a", []), "side_b": seg.get("side_b", []),
                                    "side_c": seg.get("side_c", []), "belt_id": belt_id,
+                                   "contender_for": contender_for,
                                    "scripted_winner": sw})
         else:
             raise HTTPException(400, "Unknown segment type.")
@@ -551,6 +572,8 @@ async def advance_week(user=Depends(get_current_user)):
         for wid in belt.get("holder_ids", []):
             s["title_reigns"][wid] = s["title_reigns"].get(wid, 0) + 1
     sync_champions(s)
+    update_momentum(s, match_results)
+    compute_rankings(s)
 
     show_record = {"week": s["week"], "is_ppv": is_ppv, "results": ordered_results,
                    "payout": payout, "date": datetime.now(timezone.utc).isoformat()}
@@ -742,7 +765,7 @@ async def buy_belt(payload: BuyBeltIn, user=Depends(get_current_user)):
         raise HTTPException(400, "You already have that championship.")
     if s["cash"] < cost: raise HTTPException(400, f"Need ${cost:,} for this belt.")
     s["cash"] -= cost
-    s.setdefault("belts", []).append({"id": _secrets.token_hex(6), "name": name, "type": btype, "holder_ids": []})
+    s.setdefault("belts", []).append({"id": _secrets.token_hex(6), "name": name, "type": btype, "holder_ids": [], "contender_id": None})
     await db.game_states.replace_one({"user_id": user["id"]}, s)
     return {"state": _clean(s)}
 

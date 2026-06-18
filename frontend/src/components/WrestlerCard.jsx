@@ -75,6 +75,11 @@ export default function WrestlerCard({ w, onFlip, compact = false, badge, testId
                 <span className="font-hand text-xs mt-1">{w.unlock_reason || "Unlock in the shop"}</span>
               </div>
             )}
+            {!w.is_locked && w.rank > 0 && (
+              <div className="absolute top-1 left-1 bg-black text-white border-2 border-white font-display text-sm leading-none px-1.5 py-0.5" style={{ boxShadow: "2px 2px 0 0 rgba(0,0,0,0.5)" }} title={`Ranked #${w.rank}`}>
+                #{w.rank}
+              </div>
+            )}
             {badge && (
               <div className="absolute top-1 right-1 burst" style={{ fontSize: "0.7rem", padding: "2px 6px", transform: "rotate(-8deg)" }}>
                 {badge}

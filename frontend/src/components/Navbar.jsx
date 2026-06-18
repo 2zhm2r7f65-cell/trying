@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { useGame } from "@/context/GameContext";
-import { LogOut, Calendar, Users, BookOpen, TrendingUp, Trophy, Sparkles } from "lucide-react";
+import { LogOut, Calendar, Users, BookOpen, TrendingUp, Trophy, Sparkles, ListOrdered } from "lucide-react";
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -16,6 +16,7 @@ export default function Navbar() {
   const links = [
     { to: "/", label: "DESK", icon: Calendar, testId: "nav-dashboard" },
     { to: "/roster", label: "ROSTER", icon: Users, testId: "nav-roster" },
+    { to: "/rankings", label: "RANKINGS", icon: ListOrdered, testId: "nav-rankings" },
     { to: "/book", label: "BOOK SHOW", icon: BookOpen, testId: "nav-book" },
     { to: "/stocks", label: "STOCK MKT", icon: TrendingUp, testId: "nav-stocks" },
     { to: "/shop", label: "SHOP", icon: Sparkles, testId: "nav-shop" },
