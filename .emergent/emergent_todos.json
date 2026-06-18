@@ -4,19 +4,35 @@
     "status": "completed"
   },
   {
-    "content": "Phase 2: Attire visual system - per-variant AI portraits, portrait for ALL wrestlers + custom, card displays variant art, Shop previews, generation status UI",
+    "content": "Phase 2: Attire visual system + AI portraits for all + custom + status UI",
     "status": "completed"
   },
   {
-    "content": "Phase 2: End-to-End testing via testing_agent_v3 (portraits + attire + existing flows)",
+    "content": "Phase 2: Testing",
     "status": "completed"
   },
   {
-    "content": "Phase 3 (PAUSED per user): Deeper gameplay - injuries, contracts+morale, factions, objectives, draft",
-    "status": "pending"
+    "content": "Fix: portrait auto-retry + broken-image-icon (white-on-white) for new wrestlers/attires",
+    "status": "completed"
   },
   {
-    "content": "Phase 4 (PAUSED per user): Deeper gameplay frontend",
+    "content": "Phase 5: Ranking system (record+momentum) + RANKINGS page + rank badges",
+    "status": "completed"
+  },
+  {
+    "content": "Phase 5: #1 Contender matches at PPVs (mark contender + momentum boost) + UI",
+    "status": "completed"
+  },
+  {
+    "content": "Phase 5: Fix toast white-on-white font color",
+    "status": "completed"
+  },
+  {
+    "content": "Phase 5: Testing via testing_agent_v3",
+    "status": "completed"
+  },
+  {
+    "content": "Phase 3/4 (PAUSED per user): injuries, contracts/morale, factions, objectives, draft",
     "status": "pending"
   }
 ]
